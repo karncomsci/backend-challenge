@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"testing"
 	"time"
 
@@ -146,11 +147,22 @@ func TestUserService_List(t *testing.T) {
 			{0, 20, "page"},
 			{-1, 20, "page"},
 			{1, 0, "limit"},
-			{1, MaxLimit + 1, "limit"},
+			{1, -1, "limit"},
+			{math.MaxInt, 2, "page"}, // offset would overflow
 		}
 		for _, tt := range tests {
 			_, err := s.List(ctx, tt.page, tt.limit)
 			assertValidationField(t, err, tt.field)
+		}
+	})
+
+	t.Run("accepts a limit above 100", func(t *testing.T) {
+		page, err := s.List(ctx, 1, 1000)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if page.Limit != 1000 || len(page.Users) != 5 {
+			t.Errorf("got limit %d and %d users, want 1000 and 5", page.Limit, len(page.Users))
 		}
 	})
 }

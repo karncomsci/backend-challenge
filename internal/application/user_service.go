@@ -2,16 +2,16 @@ package application
 
 import (
 	"context"
+	"math"
 	"time"
 
 	"github.com/karncomsci/backend-challenge/internal/domain"
 )
 
-// Pagination limits for listing Users.
+// Pagination defaults for listing Users. There is no upper bound on the limit.
 const (
 	DefaultPage  = 1
 	DefaultLimit = 20
-	MaxLimit     = 100
 )
 
 // UserService implements the User use cases.
@@ -68,8 +68,14 @@ func (s *UserService) List(ctx context.Context, page, limit int) (UserPage, erro
 	if page < 1 {
 		return UserPage{}, &domain.ValidationError{Field: "page", Message: "must be at least 1"}
 	}
-	if limit < 1 || limit > MaxLimit {
-		return UserPage{}, &domain.ValidationError{Field: "limit", Message: "must be between 1 and 100"}
+	// A limit of 0 would mean "no limit" to MongoDB, so it is rejected.
+	if limit < 1 {
+		return UserPage{}, &domain.ValidationError{Field: "limit", Message: "must be at least 1"}
+	}
+	// Without an upper bound on limit, (page-1)*limit can overflow into a
+	// negative offset, which the database would reject as a server error.
+	if page-1 > math.MaxInt/limit {
+		return UserPage{}, &domain.ValidationError{Field: "page", Message: "is too large for this limit"}
 	}
 	total, err := s.repo.Count(ctx)
 	if err != nil {

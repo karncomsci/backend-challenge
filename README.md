@@ -160,7 +160,7 @@ Same request and response as `POST /auth/register`, but requires an access token
 | Query parameter | Default | Allowed |
 | --- | --- | --- |
 | `page` | `1` | 1 or more |
-| `limit` | `20` | 1 to 100 |
+| `limit` | `20` | 1 or more, no upper bound |
 
 Users are ordered oldest first. Response `200 OK`:
 
@@ -295,13 +295,14 @@ docs/                     The original challenge and the lottery design proposal
 - **User IDs are MongoDB ObjectIDs**, exposed as 24-character hex strings. The domain layer treats the ID as an opaque string. A malformed ID returns `404`, because no user can have it.
 - **Only name and email can be updated**, as the challenge specifies. There is no change-password operation.
 - **Passwords are hashed with bcrypt.** Passwords longer than 72 bytes are rejected, because bcrypt would otherwise silently ignore the extra bytes.
-- **Listing is paginated** with `page` and `limit`, so a response stays bounded as the collection grows.
+- **Listing is paginated** with `page` and `limit`. The limit has no upper bound, so a client can fetch as many users as it needs in one request.
 - **The standard library is used where it is enough**: `net/http` for routing, `log/slog` for structured logs, `net/mail` for email validation. The only external dependencies are the MongoDB driver, `golang-jwt`, `bcrypt`, and gRPC.
 - **Shutdown is ordered.** On `SIGINT` or `SIGTERM` the service stops accepting requests and drains the ones in flight, then stops the background worker, then disconnects from MongoDB.
 
 ## Limitations
 
 - Unit tests mock the repository; the MongoDB adapter is exercised by running the service, not by automated tests.
+- `limit` has no upper bound, so one request can load the whole collection into memory. A production system would cap it to protect the database and the service.
 - Offset pagination (`page`/`limit`) slows down on very deep pages. Cursor-based pagination would be the next step for a large collection.
 - There is no rate limiting on login and no token revocation.
 - The gRPC server uses plaintext transport. Production use would add TLS.
