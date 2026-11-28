@@ -102,6 +102,12 @@ curl http://localhost:8080/users -H "Authorization: Bearer $TOKEN"
 
 Request and response bodies are JSON. A password is never returned.
 
+Every response body uses the same envelope. `status` repeats the HTTP status code. A successful response carries `data`; an error response carries `message` instead.
+
+```json
+{ "status": 200, "data": { } }
+```
+
 ### Register: `POST /auth/register`
 
 Request:
@@ -114,10 +120,13 @@ Response `201 Created`:
 
 ```json
 {
-  "id": "6b0aa0b8af3e1b00e2e6a169",
-  "name": "Alice",
-  "email": "alice@example.com",
-  "created_at": "2026-11-28T09:36:56.41Z"
+  "status": 201,
+  "data": {
+    "id": "6b0aa0b8af3e1b00e2e6a169",
+    "name": "Alice",
+    "email": "alice@example.com",
+    "created_at": "2026-11-28T09:36:56.41Z"
+  }
 }
 ```
 
@@ -134,7 +143,10 @@ Request:
 Response `200 OK`:
 
 ```json
-{ "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...", "token_type": "Bearer" }
+{
+  "status": 200,
+  "data": { "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...", "token_type": "Bearer" }
+}
 ```
 
 Wrong email or wrong password both return `401` with the same message.
@@ -154,25 +166,28 @@ Users are ordered oldest first. Response `200 OK`:
 
 ```json
 {
-  "data": [
-    {
-      "id": "6b0aa0b8af3e1b00e2e6a169",
-      "name": "Alice",
-      "email": "alice@example.com",
-      "created_at": "2026-11-28T09:36:56.41Z"
-    }
-  ],
-  "page": 1,
-  "limit": 20,
-  "total": 1
+  "status": 200,
+  "data": {
+    "users": [
+      {
+        "id": "6b0aa0b8af3e1b00e2e6a169",
+        "name": "Alice",
+        "email": "alice@example.com",
+        "created_at": "2026-11-28T09:36:56.41Z"
+      }
+    ],
+    "page": 1,
+    "limit": 20,
+    "total": 1
+  }
 }
 ```
 
-A page past the end returns an empty `data` array with the same `total`.
+A page past the end returns an empty `users` array with the same `total`.
 
 ### Fetch a user: `GET /users/{id}`
 
-Response `200 OK`: a single user object, as in the register response.
+Response `200 OK`: a single user object in `data`, as in the register response.
 
 ### Update a user: `PATCH /users/{id}`
 
@@ -182,7 +197,7 @@ Send `name`, `email`, or both. Request:
 { "name": "Alicia" }
 ```
 
-Response `200 OK`: the updated user object.
+Response `200 OK`: the updated user object in `data`.
 
 ### Delete a user: `DELETE /users/{id}`
 
@@ -193,7 +208,7 @@ Response `204 No Content` with an empty body.
 Every error has the same shape:
 
 ```json
-{ "error": "email already in use" }
+{ "status": 409, "message": "email already in use" }
 ```
 
 | Status | When |

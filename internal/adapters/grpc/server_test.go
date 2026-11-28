@@ -1,11 +1,14 @@
 package grpc
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
 	"log/slog"
 	"net"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -64,8 +67,13 @@ func (mockVerifier) VerifyToken(token string) (string, error) {
 // returns a client connected to it.
 func newTestClient(t *testing.T, users *mockUserService) userv1.UserServiceClient {
 	t.Helper()
+	return newTestClientLoggingTo(t, users, io.Discard)
+}
+
+func newTestClientLoggingTo(t *testing.T, users *mockUserService, logs io.Writer) userv1.UserServiceClient {
+	t.Helper()
 	listener := bufconn.Listen(1 << 20)
-	server := NewServer(users, mockVerifier{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	server := NewServer(users, mockVerifier{}, slog.New(slog.NewTextHandler(logs, nil)))
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(server.Stop)
 
@@ -147,6 +155,53 @@ func TestGetUser(t *testing.T) {
 	assertCode(t, err, codes.OK)
 	if users.gotID != alice.ID || resp.GetUser().GetEmail() != alice.Email {
 		t.Errorf("got id %q and user %v", users.gotID, resp.GetUser())
+	}
+}
+
+// syncBuffer is a bytes.Buffer that is safe to write from the server
+// goroutine and read from the test.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func TestCallsAreLoggedWithoutSecrets(t *testing.T) {
+	logs := &syncBuffer{}
+	client := newTestClientLoggingTo(t, &mockUserService{user: alice}, logs)
+
+	_, err := client.CreateUser(withAuth("Bearer "+validToken), &userv1.CreateUserRequest{
+		Name: "Alice", Email: "alice@example.com", Password: "s3cret-pw",
+	})
+	assertCode(t, err, codes.OK)
+	_, err = client.GetUser(withAuth("Bearer forged"), &userv1.GetUserRequest{Id: alice.ID})
+	assertCode(t, err, codes.Unauthenticated)
+
+	got := logs.String()
+	for _, want := range []string{
+		"method=/user.v1.UserService/CreateUser code=OK",
+		"method=/user.v1.UserService/GetUser code=Unauthenticated",
+		"duration=",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("logs lack %q:\n%s", want, got)
+		}
+	}
+	for _, secret := range []string{validToken, "forged", "s3cret-pw", "alice@example.com"} {
+		if strings.Contains(got, secret) {
+			t.Errorf("logs leak %q:\n%s", secret, got)
+		}
 	}
 }
 

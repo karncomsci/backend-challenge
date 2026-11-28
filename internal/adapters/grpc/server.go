@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"time"
 
 	grpclib "google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -32,7 +33,7 @@ type TokenVerifier interface {
 // NewServer returns a gRPC server with the user service registered. Every
 // call must carry a valid Access Token in the "authorization" metadata.
 func NewServer(users UserService, verifier TokenVerifier, logger *slog.Logger) *grpclib.Server {
-	server := grpclib.NewServer(grpclib.UnaryInterceptor(requireAuth(verifier)))
+	server := grpclib.NewServer(grpclib.ChainUnaryInterceptor(logCalls(logger), requireAuth(verifier)))
 	userv1.RegisterUserServiceServer(server, &userServer{users: users, logger: logger})
 	return server
 }
@@ -86,6 +87,21 @@ func (s *userServer) toStatus(method string, err error) error {
 	default:
 		s.logger.Error("grpc call failed", "method", method, "error", err)
 		return status.Error(codes.Internal, "internal server error")
+	}
+}
+
+// logCalls logs the method, status code, and execution time of every call.
+// It never logs metadata or messages: they carry Access Tokens and passwords.
+func logCalls(logger *slog.Logger) grpclib.UnaryServerInterceptor {
+	return func(ctx context.Context, req any, info *grpclib.UnaryServerInfo, handler grpclib.UnaryHandler) (any, error) {
+		start := time.Now()
+		resp, err := handler(ctx, req)
+		logger.Info("grpc call",
+			"method", info.FullMethod,
+			"code", status.Code(err).String(),
+			"duration", time.Since(start).String(),
+		)
+		return resp, err
 	}
 }
 

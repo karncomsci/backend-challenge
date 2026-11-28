@@ -174,7 +174,11 @@ func TestRegisterIsPublicAndHidesPassword(t *testing.T) {
 	if users.gotCreate != want {
 		t.Errorf("service got %+v, want %+v", users.gotCreate, want)
 	}
-	got := decodeBody[map[string]any](t, rec)
+	envelope := decodeBody[APIResponse[map[string]any]](t, rec)
+	if envelope.Status != http.StatusCreated || envelope.Message != "" {
+		t.Errorf("unexpected envelope: %+v", envelope)
+	}
+	got := envelope.Data
 	if got["id"] != alice.ID || got["name"] != "Alice" || got["email"] != "alice@example.com" || got["created_at"] != "2026-01-02T03:04:05Z" {
 		t.Errorf("unexpected body: %v", got)
 	}
@@ -199,7 +203,7 @@ func TestLogin(t *testing.T) {
 		rec := do(newTestRouter(&mockUserService{}, auth), http.MethodPost, "/auth/login", "",
 			`{"email":"alice@example.com","password":"s3cret-pw"}`)
 		assertStatus(t, rec, http.StatusOK)
-		got := decodeBody[loginResponse](t, rec)
+		got := decodeBody[APIResponse[loginResponse]](t, rec).Data
 		if got.AccessToken != "issued-token" || got.TokenType != "Bearer" {
 			t.Errorf("unexpected body: %+v", got)
 		}
@@ -220,7 +224,7 @@ func TestGetUser(t *testing.T) {
 	if users.gotID != alice.ID {
 		t.Errorf("service got id %q, want %q", users.gotID, alice.ID)
 	}
-	if got := decodeBody[userResponse](t, rec); got != toUserResponse(alice) {
+	if got := decodeBody[APIResponse[userResponse]](t, rec).Data; got != toUserResponse(alice) {
 		t.Errorf("unexpected body: %+v", got)
 	}
 }
@@ -235,8 +239,8 @@ func TestListUsers(t *testing.T) {
 		if users.gotPage != 1 || users.gotLimit != 20 {
 			t.Errorf("service got page=%d limit=%d, want 1 and 20", users.gotPage, users.gotLimit)
 		}
-		got := decodeBody[userListResponse](t, rec)
-		if got.Page != 1 || got.Limit != 20 || got.Total != 1 || len(got.Data) != 1 || got.Data[0] != toUserResponse(alice) {
+		got := decodeBody[APIResponse[userListResponse]](t, rec).Data
+		if got.Page != 1 || got.Limit != 20 || got.Total != 1 || len(got.Users) != 1 || got.Users[0] != toUserResponse(alice) {
 			t.Errorf("unexpected body: %+v", got)
 		}
 	})
@@ -253,8 +257,8 @@ func TestListUsers(t *testing.T) {
 	t.Run("encodes an empty page as an empty array", func(t *testing.T) {
 		rec := do(newTestRouter(&mockUserService{}, &mockAuthService{}), http.MethodGet, "/users", validToken, "")
 		assertStatus(t, rec, http.StatusOK)
-		if !strings.Contains(rec.Body.String(), `"data":[]`) {
-			t.Errorf("got body %s, want \"data\":[]", rec.Body.String())
+		if !strings.Contains(rec.Body.String(), `"users":[]`) {
+			t.Errorf("got body %s, want \"users\":[]", rec.Body.String())
 		}
 	})
 
@@ -308,8 +312,9 @@ func TestErrorMapping(t *testing.T) {
 			users := &mockUserService{err: tt.err}
 			rec := do(newTestRouter(users, &mockAuthService{}), http.MethodPatch, "/users/"+alice.ID, validToken, `{"name":"X"}`)
 			assertStatus(t, rec, tt.wantStatus)
-			if got := decodeBody[errorResponse](t, rec); got.Error != tt.wantError {
-				t.Errorf("got error %q, want %q", got.Error, tt.wantError)
+			got := decodeBody[APIResponse[any]](t, rec)
+			if got.Status != tt.wantStatus || got.Message != tt.wantError || got.Data != nil {
+				t.Errorf("got %+v, want status %d and message %q without data", got, tt.wantStatus, tt.wantError)
 			}
 			if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
 				t.Errorf("got Content-Type %q, want application/json", ct)

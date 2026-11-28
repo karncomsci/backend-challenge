@@ -20,7 +20,7 @@ type updateUserRequest struct {
 }
 
 type userListResponse struct {
-	Data  []userResponse `json:"data"`
+	Users []userResponse `json:"users"`
 	Page  int            `json:"page"`
 	Limit int            `json:"limit"`
 	Total int64          `json:"total"`
@@ -42,7 +42,7 @@ func (h *handler) createUser(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, toUserResponse(user))
+	writeData(w, http.StatusCreated, toUserResponse(user))
 }
 
 // getUser handles GET /users/{id}.
@@ -52,7 +52,7 @@ func (h *handler) getUser(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toUserResponse(user))
+	writeData(w, http.StatusOK, toUserResponse(user))
 }
 
 // listUsers handles GET /users?page=&limit=.
@@ -72,12 +72,12 @@ func (h *handler) listUsers(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err)
 		return
 	}
-	data := make([]userResponse, len(result.Users)) // non-nil so an empty page encodes as []
+	users := make([]userResponse, len(result.Users)) // non-nil so an empty page encodes as []
 	for i, u := range result.Users {
-		data[i] = toUserResponse(u)
+		users[i] = toUserResponse(u)
 	}
-	writeJSON(w, http.StatusOK, userListResponse{
-		Data:  data,
+	writeData(w, http.StatusOK, userListResponse{
+		Users: users,
 		Page:  result.Page,
 		Limit: result.Limit,
 		Total: result.Total,
@@ -98,7 +98,7 @@ func (h *handler) updateUser(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toUserResponse(user))
+	writeData(w, http.StatusOK, toUserResponse(user))
 }
 
 // deleteUser handles DELETE /users/{id}.

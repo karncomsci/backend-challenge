@@ -23,5 +23,5 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, loginResponse{AccessToken: token, TokenType: "Bearer"})
+	writeData(w, http.StatusOK, loginResponse{AccessToken: token, TokenType: "Bearer"})
 }

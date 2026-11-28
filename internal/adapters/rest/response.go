@@ -11,8 +11,12 @@ import (
 
 const maxBodyBytes = 1 << 20 // 1 MiB
 
-type errorResponse struct {
-	Error string `json:"error"`
+// APIResponse is the envelope of every JSON response. Successful responses
+// carry Data; error responses carry Message.
+type APIResponse[T any] struct {
+	Status  int    `json:"status"`
+	Message string `json:"message,omitempty"`
+	Data    T      `json:"data,omitempty"`
 }
 
 // userResponse is the public view of a User. It never includes the password hash.
@@ -27,9 +31,19 @@ func toUserResponse(u domain.User) userResponse {
 	return userResponse{ID: u.ID, Name: u.Name, Email: u.Email, CreatedAt: u.CreatedAt}
 }
 
-func writeJSON(w http.ResponseWriter, status int, body any) {
+// writeData writes a successful response carrying data.
+func writeData[T any](w http.ResponseWriter, status int, data T) {
+	writeJSON(w, APIResponse[T]{Status: status, Data: data})
+}
+
+// writeMessage writes an error response carrying only a message.
+func writeMessage(w http.ResponseWriter, status int, message string) {
+	writeJSON(w, APIResponse[any]{Status: status, Message: message})
+}
+
+func writeJSON[T any](w http.ResponseWriter, body APIResponse[T]) {
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
+	w.WriteHeader(body.Status)
 	_ = json.NewEncoder(w).Encode(body)
 }
 
@@ -39,16 +53,16 @@ func (h *handler) writeError(w http.ResponseWriter, r *http.Request, err error) 
 	var validation *domain.ValidationError
 	switch {
 	case errors.As(err, &validation):
-		writeJSON(w, http.StatusBadRequest, errorResponse{Error: validation.Error()})
+		writeMessage(w, http.StatusBadRequest, validation.Error())
 	case errors.Is(err, domain.ErrInvalidCredentials), errors.Is(err, domain.ErrInvalidToken):
-		writeJSON(w, http.StatusUnauthorized, errorResponse{Error: err.Error()})
+		writeMessage(w, http.StatusUnauthorized, err.Error())
 	case errors.Is(err, domain.ErrUserNotFound):
-		writeJSON(w, http.StatusNotFound, errorResponse{Error: err.Error()})
+		writeMessage(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, domain.ErrEmailTaken):
-		writeJSON(w, http.StatusConflict, errorResponse{Error: err.Error()})
+		writeMessage(w, http.StatusConflict, err.Error())
 	default:
 		h.logger.Error("request failed", "method", r.Method, "path", r.URL.Path, "error", err)
-		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "internal server error"})
+		writeMessage(w, http.StatusInternalServerError, "internal server error")
 	}
 }
 
@@ -58,7 +72,7 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
-		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "request body must be valid JSON with only known fields"})
+		writeMessage(w, http.StatusBadRequest, "request body must be valid JSON with only known fields")
 		return false
 	}
 	return true

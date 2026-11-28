@@ -46,7 +46,7 @@ func requireAuth(auth AuthService) func(http.HandlerFunc) http.Handler {
 			}
 			if !ok {
 				w.Header().Set("WWW-Authenticate", "Bearer")
-				writeJSON(w, http.StatusUnauthorized, errorResponse{Error: "missing or invalid access token"})
+				writeMessage(w, http.StatusUnauthorized, "missing or invalid access token")
 				return
 			}
 			next(w, r)
