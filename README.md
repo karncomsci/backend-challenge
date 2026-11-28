@@ -53,13 +53,45 @@ go test ./... -cover
 
 Tests use only the standard `testing` package. Unit tests replace MongoDB with hand-written mocks and need no database.
 
-The MongoDB adapter also has integration tests that run against a real MongoDB. They are skipped unless `MONGO_TEST_URI` is set. Each test uses a fresh database and drops it afterwards, so they never touch the service's data. To run them:
+The MongoDB adapter also has integration tests that run against a real MongoDB. They are skipped unless `MONGO_TEST_URI` is set. Each test uses a fresh database and drops it afterwards, so they never touch the service's data.
 
-```bash
-docker run -d --rm --name mongo-test -p 27018:27017 mongo:8
-MONGO_TEST_URI=mongodb://localhost:27018 go test ./internal/adapters/mongo -v
-docker stop mongo-test
-```
+To run them, start a temporary MongoDB on port 27018, so it does not clash with the one in `docker-compose.yml`:
+
+1. Start MongoDB:
+
+   ```bash
+   docker run -d --rm --name mongo-test -p 27018:27017 mongo:8
+   ```
+
+2. Wait until it is ready. This prints `1`; if it prints an error, wait a few seconds and run it again:
+
+   ```bash
+   docker exec mongo-test mongosh --quiet --eval "db.adminCommand('ping').ok"
+   ```
+
+3. Run the tests. The expected result is `PASS` for all five tests and `coverage: 90.0% of statements`.
+
+   Bash (Linux, macOS, Git Bash):
+
+   ```bash
+   MONGO_TEST_URI=mongodb://localhost:27018 go test -count=1 ./internal/adapters/mongo -v -cover
+   ```
+
+   PowerShell:
+
+   ```powershell
+   $env:MONGO_TEST_URI="mongodb://localhost:27018"
+   go test -count=1 ./internal/adapters/mongo -v -cover
+   Remove-Item Env:MONGO_TEST_URI
+   ```
+
+4. Stop MongoDB. The container removes itself:
+
+   ```bash
+   docker stop mongo-test
+   ```
+
+If every test reports `SKIP`, `MONGO_TEST_URI` was not set in the shell that ran `go test`. If port 27018 is taken, use another port in both step 1 and step 3.
 
 ## Authentication guide
 
