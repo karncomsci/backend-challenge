@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+package user.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/karncomsci/backend-challenge/gen/user/v1;userv1";
+
+// UserService exposes a subset of the User Management use cases over gRPC.
+// Every call must carry an Access Token in the "authorization" metadata key,
+// in the form "Bearer <token>".
+service UserService {
+  // CreateUser creates a User on behalf of the authenticated caller.
+  rpc CreateUser(CreateUserRequest) returns (CreateUserResponse);
+  // GetUser returns the User with the given ID.
+  rpc GetUser(GetUserRequest) returns (GetUserResponse);
+}
+
+// User is the public view of a User. It never carries the password.
+message User {
+  string id = 1;
+  string name = 2;
+  string email = 3;
+  google.protobuf.Timestamp created_at = 4;
+}
+
+message CreateUserRequest {
+  string name = 1;
+  string email = 2;
+  string password = 3;
+}
+
+message CreateUserResponse {
+  User user = 1;
+}
+
+message GetUserRequest {
+  string id = 1;
+}
+
+message GetUserResponse {
+  User user = 1;
+}

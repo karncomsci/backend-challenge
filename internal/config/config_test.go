@@ -20,6 +20,7 @@ func TestLoad(t *testing.T) {
 		}
 		want := Config{
 			HTTPPort:  "8080",
+			GRPCPort:  "50051",
 			MongoURI:  "mongodb://db:27017",
 			MongoDB:   "user_management",
 			JWTSecret: "secret",
@@ -33,6 +34,7 @@ func TestLoad(t *testing.T) {
 	t.Run("reads every value", func(t *testing.T) {
 		cfg, err := Load(envFrom(map[string]string{
 			"HTTP_PORT":  "9000",
+			"GRPC_PORT":  "9001",
 			"MONGO_URI":  "mongodb://db:27017",
 			"MONGO_DB":   "custom",
 			"JWT_SECRET": "secret",
@@ -41,7 +43,7 @@ func TestLoad(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if cfg.HTTPPort != "9000" || cfg.MongoDB != "custom" || cfg.JWTTTL != time.Hour {
+		if cfg.HTTPPort != "9000" || cfg.GRPCPort != "9001" || cfg.MongoDB != "custom" || cfg.JWTTTL != time.Hour {
 			t.Errorf("unexpected config: %+v", cfg)
 		}
 	})

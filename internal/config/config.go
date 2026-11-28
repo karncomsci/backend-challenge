@@ -9,6 +9,7 @@ import (
 // Config holds every setting the service needs to start.
 type Config struct {
 	HTTPPort  string
+	GRPCPort  string
 	MongoURI  string
 	MongoDB   string
 	JWTSecret string
@@ -21,6 +22,7 @@ type Config struct {
 func Load(getenv func(string) string) (Config, error) {
 	cfg := Config{
 		HTTPPort:  valueOr(getenv("HTTP_PORT"), "8080"),
+		GRPCPort:  valueOr(getenv("GRPC_PORT"), "50051"),
 		MongoURI:  getenv("MONGO_URI"),
 		MongoDB:   valueOr(getenv("MONGO_DB"), "user_management"),
 		JWTSecret: getenv("JWT_SECRET"),

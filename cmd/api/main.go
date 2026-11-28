@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -17,6 +18,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
 	"github.com/karncomsci/backend-challenge/internal/adapters/auth"
+	"github.com/karncomsci/backend-challenge/internal/adapters/grpc"
 	"github.com/karncomsci/backend-challenge/internal/adapters/mongo"
 	"github.com/karncomsci/backend-challenge/internal/adapters/rest"
 	"github.com/karncomsci/backend-challenge/internal/application"
@@ -81,19 +83,31 @@ func run(logger *slog.Logger) error {
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	// The worker gets its own context so it keeps running until the HTTP
-	// server has finished shutting down.
+	grpcListener, err := net.Listen("tcp", ":"+cfg.GRPCPort)
+	if err != nil {
+		return fmt.Errorf("listen for grpc: %w", err)
+	}
+	grpcServer := grpc.NewServer(users, authService, logger)
+
+	// The worker gets its own context so it keeps running until the servers
+	// have finished shutting down.
 	workerCtx, stopWorker := context.WithCancel(context.Background())
 	var workerDone sync.WaitGroup
 	workerDone.Go(func() {
 		worker.RunUserCounter(workerCtx, users, userCountInterval, logger)
 	})
 
-	serverErr := make(chan error, 1)
+	serverErr := make(chan error, 2)
 	go func() {
 		logger.Info("http server listening", "addr", server.Addr)
 		if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
-			serverErr <- err
+			serverErr <- fmt.Errorf("http server: %w", err)
+		}
+	}()
+	go func() {
+		logger.Info("grpc server listening", "addr", grpcListener.Addr().String())
+		if err := grpcServer.Serve(grpcListener); err != nil {
+			serverErr <- fmt.Errorf("grpc server: %w", err)
 		}
 	}()
 
@@ -101,20 +115,37 @@ func run(logger *slog.Logger) error {
 	select {
 	case <-ctx.Done():
 		logger.Info("shutdown signal received")
-	case err := <-serverErr:
-		runErr = fmt.Errorf("http server: %w", err)
+	case runErr = <-serverErr:
 	}
 
-	// Shutdown order: stop accepting requests and drain in-flight ones, stop
-	// the worker, then (deferred above) disconnect from MongoDB.
+	// Shutdown order: stop accepting requests and drain in-flight ones on both
+	// servers, stop the worker, then (deferred above) disconnect from MongoDB.
 	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancelShutdown()
 	if err := server.Shutdown(shutdownCtx); err != nil {
 		runErr = errors.Join(runErr, fmt.Errorf("shutdown http server: %w", err))
 	}
+	stopGRPC(shutdownCtx, grpcServer)
 	stopWorker()
 	workerDone.Wait()
 
 	logger.Info("service stopped")
 	return runErr
+}
+
+// stopGRPC drains in-flight calls, falling back to a hard stop if ctx expires first.
+func stopGRPC(ctx context.Context, server interface {
+	GracefulStop()
+	Stop()
+}) {
+	drained := make(chan struct{})
+	go func() {
+		server.GracefulStop()
+		close(drained)
+	}()
+	select {
+	case <-drained:
+	case <-ctx.Done():
+		server.Stop()
+	}
 }
