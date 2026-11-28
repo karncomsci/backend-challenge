@@ -64,13 +64,14 @@ func (r *UserRepository) Create(ctx context.Context, user domain.User) (domain.U
 		Name:         user.Name,
 		Email:        user.Email,
 		PasswordHash: user.PasswordHash,
-		CreatedAt:    user.CreatedAt,
+		// MongoDB stores dates with millisecond precision. Truncating here makes
+		// the returned User identical to what a later read returns.
+		CreatedAt: user.CreatedAt.Truncate(time.Millisecond),
 	}
 	if _, err := r.coll.InsertOne(ctx, doc); err != nil {
 		return domain.User{}, translateWriteError("insert user", err)
 	}
-	user.ID = doc.ID.Hex()
-	return user, nil
+	return doc.toDomain(), nil
 }
 
 func (r *UserRepository) FindByID(ctx context.Context, id string) (domain.User, error) {
