@@ -289,9 +289,13 @@ func TestUpdateUser(t *testing.T) {
 func TestDeleteUser(t *testing.T) {
 	users := &mockUserService{}
 	rec := do(newTestRouter(users, &mockAuthService{}), http.MethodDelete, "/users/"+alice.ID, validToken, "")
-	assertStatus(t, rec, http.StatusNoContent)
-	if users.gotID != alice.ID || rec.Body.Len() != 0 {
-		t.Errorf("got id %q and body %q, want %q and empty body", users.gotID, rec.Body.String(), alice.ID)
+	assertStatus(t, rec, http.StatusOK)
+	if users.gotID != alice.ID {
+		t.Errorf("service got id %q, want %q", users.gotID, alice.ID)
+	}
+	got := decodeBody[APIResponse[any]](t, rec)
+	if got.Status != http.StatusOK || got.Message != "user deleted successfully" || got.Data != nil {
+		t.Errorf("got %+v, want status 200 and a success message without data", got)
 	}
 }
 

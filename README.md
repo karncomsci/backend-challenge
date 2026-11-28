@@ -142,7 +142,7 @@ curl http://localhost:8080/users -H "Authorization: Bearer $TOKEN"
 
 Request and response bodies are JSON. A password is never returned.
 
-Every response body uses the same envelope. `status` repeats the HTTP status code. A successful response carries `data`; an error response carries `message` instead.
+Every response body uses the same envelope. `status` repeats the HTTP status code. A successful response carries `data`, or only `message` when there is no data to return (a deletion); an error response carries `message`.
 
 ```json
 { "status": 200, "data": { } }
@@ -241,7 +241,11 @@ Response `200 OK`: the updated user object in `data`.
 
 ### Delete a user: `DELETE /users/{id}`
 
-Response `204 No Content` with an empty body.
+Response `200 OK`:
+
+```json
+{ "status": 200, "message": "user deleted successfully" }
+```
 
 ### Errors
 

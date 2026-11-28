@@ -12,7 +12,8 @@ import (
 const maxBodyBytes = 1 << 20 // 1 MiB
 
 // APIResponse is the envelope of every JSON response. Successful responses
-// carry Data; error responses carry Message.
+// carry Data, or only a Message when there is no data (a deletion); error
+// responses carry Message.
 type APIResponse[T any] struct {
 	Status  int    `json:"status"`
 	Message string `json:"message,omitempty"`
@@ -36,7 +37,8 @@ func writeData[T any](w http.ResponseWriter, status int, data T) {
 	writeJSON(w, APIResponse[T]{Status: status, Data: data})
 }
 
-// writeMessage writes an error response carrying only a message.
+// writeMessage writes a response carrying only a message: every error, and a
+// success that has no data to return, such as a deletion.
 func writeMessage(w http.ResponseWriter, status int, message string) {
 	writeJSON(w, APIResponse[any]{Status: status, Message: message})
 }

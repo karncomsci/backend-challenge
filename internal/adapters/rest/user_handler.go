@@ -107,7 +107,7 @@ func (h *handler) deleteUser(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	writeMessage(w, http.StatusOK, "user deleted successfully")
 }
 
 // queryInt reads an integer query parameter, falling back to def when absent.
