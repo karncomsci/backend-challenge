@@ -1,0 +1,14 @@
+# Local configuration (secrets)
+.env
+
+# Build output
+/bin/
+*.exe
+*.test
+
+# Test coverage
+coverage.out
+
+# Editors
+.idea/
+.vscode/
