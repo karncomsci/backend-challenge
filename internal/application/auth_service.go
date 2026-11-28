@@ -28,6 +28,9 @@ func (s *AuthService) Authenticate(ctx context.Context, email, password string) 
 	}
 	user, err := s.repo.FindByEmail(ctx, email)
 	if errors.Is(err, domain.ErrUserNotFound) {
+		// Spend the same password-hashing time as a wrong password would, so the
+		// response time does not reveal whether the email is registered.
+		_, _ = s.hasher.Hash(password)
 		return "", domain.ErrInvalidCredentials
 	}
 	if err != nil {

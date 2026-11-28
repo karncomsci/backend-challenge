@@ -37,13 +37,13 @@ go run ./cmd/api
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
 | `MONGO_URI` | yes | | MongoDB connection string |
-| `JWT_SECRET` | yes | | Secret used to sign access tokens (HS256) |
+| `JWT_SECRET` | yes | | Secret used to sign access tokens (HS256). At least 32 characters |
 | `HTTP_PORT` | no | `8080` | REST API port |
 | `GRPC_PORT` | no | `50051` | gRPC API port |
 | `MONGO_DB` | no | `user_management` | Database name |
 | `JWT_TTL` | no | `15m` | Access token lifetime, in Go duration format |
 
-The service refuses to start when a required variable is missing.
+The service refuses to start when a required variable is missing, or when `JWT_SECRET` is shorter than 32 characters. That includes the `change-me` placeholder in `.env.example`.
 
 ### Tests
 
@@ -289,6 +289,9 @@ docs/                     The original challenge and the lottery design proposal
 
 - **Registration and user creation are two routes over one use case.** The challenge lists "user registration" and "create a new user" separately. `POST /auth/register` is public so a first user can exist; `POST /users` requires a token. Both run the same code.
 - **Any authenticated user may perform any operation on any user.** The challenge defines no roles and asks only that endpoints be protected with JWT. A production system would add authorization rules, for example restricting update and delete to the user themselves or to an administrator.
+- **The JWT secret must be at least 32 characters.** A short HS256 secret can be guessed offline from a single token, and whoever guesses it can forge a token for any user. 32 bytes matches the output size of SHA-256, which HS256 is built on.
+- **Login takes the same time whether or not the email exists.** For an unknown email the service still hashes the password, so response time does not reveal which emails are registered. Registration still answers `409` for a taken email, as it must for a usable sign-up form.
+- **The HTTP server has read, write, and idle timeouts**, so a slow or idle client cannot hold a connection open indefinitely.
 - **Tokens are stateless.** The middleware checks the signature and expiry without querying the database. A deleted user's token therefore keeps working until it expires. The short default lifetime of 15 minutes limits that window.
 - **Emails are case-insensitive.** An email is trimmed and lower-cased before it is stored or looked up, so `Alice@Example.com` and `alice@example.com` are the same user.
 - **Email uniqueness is enforced by MongoDB.** A unique index rejects duplicates even when two requests arrive at the same moment. A check in application code alone would have a race condition.

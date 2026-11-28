@@ -80,7 +80,12 @@ func run(logger *slog.Logger) error {
 	server := &http.Server{
 		Addr:              ":" + cfg.HTTPPort,
 		Handler:           rest.NewRouter(users, authService, logger),
+		// Timeouts stop slow or idle clients from holding connections open
+		// forever (for example a Slowloris attack that trickles the body).
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
 	grpcListener, err := net.Listen("tcp", ":"+cfg.GRPCPort)

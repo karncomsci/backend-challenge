@@ -6,6 +6,10 @@ import (
 	"time"
 )
 
+// MinJWTSecretLength is the shortest JWT_SECRET accepted: 32 bytes, the
+// output size of SHA-256, which HS256 is built on.
+const MinJWTSecretLength = 32
+
 // Config holds every setting the service needs to start.
 type Config struct {
 	HTTPPort  string
@@ -32,6 +36,11 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	if cfg.JWTSecret == "" {
 		return Config{}, fmt.Errorf("JWT_SECRET is required")
+	}
+	// A short HS256 secret can be brute-forced offline from a single token,
+	// which would let an attacker forge tokens for any user.
+	if len(cfg.JWTSecret) < MinJWTSecretLength {
+		return Config{}, fmt.Errorf("JWT_SECRET must be at least %d characters; generate one with: openssl rand -hex 32", MinJWTSecretLength)
 	}
 
 	ttl, err := time.ParseDuration(valueOr(getenv("JWT_TTL"), "15m"))

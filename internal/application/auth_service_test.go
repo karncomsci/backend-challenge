@@ -42,6 +42,19 @@ func TestAuthService_Authenticate(t *testing.T) {
 		}
 	})
 
+	t.Run("hashes the password even when the email is unknown", func(t *testing.T) {
+		// Without this, an unknown email answers faster than a wrong password,
+		// and the response time reveals which emails are registered.
+		hasher := &countingHasher{}
+		timed := NewAuthService(repo, hasher, mockTokenProvider{})
+		if _, err := timed.Authenticate(ctx, "nobody@example.com", "s3cret-pw"); !errors.Is(err, domain.ErrInvalidCredentials) {
+			t.Fatalf("got error %v, want ErrInvalidCredentials", err)
+		}
+		if hasher.calls != 1 {
+			t.Errorf("got %d hashing calls, want 1", hasher.calls)
+		}
+	})
+
 	t.Run("propagates repository failures instead of hiding them", func(t *testing.T) {
 		boom := errors.New("database down")
 		broken := NewAuthService(&mockUserRepository{err: boom}, mockHasher{}, mockTokenProvider{})
@@ -49,6 +62,23 @@ func TestAuthService_Authenticate(t *testing.T) {
 			t.Errorf("got error %v, want %v", err, boom)
 		}
 	})
+}
+
+// countingHasher counts calls to Hash and Compare, the two calls that cost
+// bcrypt time in production.
+type countingHasher struct {
+	mockHasher
+	calls int
+}
+
+func (h *countingHasher) Hash(password string) (string, error) {
+	h.calls++
+	return h.mockHasher.Hash(password)
+}
+
+func (h *countingHasher) Compare(hash, password string) error {
+	h.calls++
+	return h.mockHasher.Compare(hash, password)
 }
 
 func TestAuthService_VerifyToken(t *testing.T) {
