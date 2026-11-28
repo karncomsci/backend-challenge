@@ -77,11 +77,11 @@ func run(logger *slog.Logger) error {
 	users := application.NewUserService(repo, hasher)
 	authService := application.NewAuthService(repo, hasher, auth.NewJWTProvider(cfg.JWTSecret, cfg.JWTTTL))
 
+	// The timeouts stop slow or idle clients from holding connections open
+	// forever (for example a Slowloris attack that trickles the body).
 	server := &http.Server{
 		Addr:              ":" + cfg.HTTPPort,
 		Handler:           rest.NewRouter(users, authService, logger),
-		// Timeouts stop slow or idle clients from holding connections open
-		// forever (for example a Slowloris attack that trickles the body).
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
