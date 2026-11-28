@@ -51,7 +51,15 @@ The service refuses to start when a required variable is missing, or when `JWT_S
 go test ./... -cover
 ```
 
-Tests use only the standard `testing` package and hand-written mocks. They need no database.
+Tests use only the standard `testing` package. Unit tests replace MongoDB with hand-written mocks and need no database.
+
+The MongoDB adapter also has integration tests that run against a real MongoDB. They are skipped unless `MONGO_TEST_URI` is set. Each test uses a fresh database and drops it afterwards, so they never touch the service's data. To run them:
+
+```bash
+docker run -d --rm --name mongo-test -p 27018:27017 mongo:8
+MONGO_TEST_URI=mongodb://localhost:27018 go test ./internal/adapters/mongo -v
+docker stop mongo-test
+```
 
 ## Authentication guide
 
@@ -304,7 +312,7 @@ docs/                     The original challenge and the lottery design proposal
 
 ## Limitations
 
-- Unit tests mock the repository; the MongoDB adapter is exercised by running the service, not by automated tests.
+- The MongoDB integration tests need a running MongoDB, so a plain `go test ./...` skips them. `cmd/api` (wiring only) has no tests; it is exercised by running the service.
 - `limit` has no upper bound, so one request can load the whole collection into memory. A production system would cap it to protect the database and the service.
 - Offset pagination (`page`/`limit`) slows down on very deep pages. Cursor-based pagination would be the next step for a large collection.
 - There is no rate limiting on login and no token revocation.
