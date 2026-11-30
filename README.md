@@ -43,7 +43,7 @@ go run ./cmd/api
 | `MONGO_DB` | no | `user_management` | Database name |
 | `JWT_TTL` | no | `15m` | Access token lifetime, in Go duration format |
 
-The service refuses to start when a required variable is missing, or when `JWT_SECRET` is shorter than 32 characters. That includes the `change-me` placeholder in `.env.example`.
+The service refuses to start when a required variable is missing, when `JWT_SECRET` is shorter than 32 characters, or when `JWT_TTL` is not a positive duration. A short secret includes the `change-me` placeholder in `.env.example`.
 
 ### Tests
 
@@ -259,7 +259,7 @@ Every error has the same shape:
 | --- | --- |
 | `400 Bad Request` | Invalid JSON, unknown field, failed validation, or invalid `page`/`limit` |
 | `401 Unauthorized` | Missing, malformed, or expired token; wrong email or password |
-| `404 Not Found` | No user has the given ID |
+| `404 Not Found` | No user has the given ID (`user not found`), or no route matches the path and method (`route not found`) |
 | `409 Conflict` | The email is already used by another user |
 | `500 Internal Server Error` | Unexpected failure; details are logged, not returned |
 
@@ -290,6 +290,16 @@ Response:
     "createdAt": "2026-11-28T09:36:56.410Z"
   }
 }
+```
+
+`CreateUser` takes the same fields as `POST /users` and returns the new user in the same shape:
+
+```bash
+grpcurl -plaintext \
+  -import-path proto -proto user/v1/user.proto \
+  -H "authorization: Bearer $TOKEN" \
+  -d '{"name":"Bob","email":"bob@example.com","password":"s3cret-pw"}' \
+  localhost:50051 user.v1.UserService/CreateUser
 ```
 
 | gRPC status | When |
