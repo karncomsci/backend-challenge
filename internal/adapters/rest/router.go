@@ -32,7 +32,8 @@ type handler struct {
 }
 
 // NewRouter wires every route. Registration and Authentication are public;
-// all /users routes require an Access Token.
+// all /users routes require an Access Token. Anything else, including a known
+// path with the wrong method, gets a 404 in the usual envelope.
 func NewRouter(users UserService, auth AuthService, logger *slog.Logger) http.Handler {
 	h := &handler{users: users, auth: auth, logger: logger}
 	protected := requireAuth(auth)
@@ -45,6 +46,10 @@ func NewRouter(users UserService, auth AuthService, logger *slog.Logger) http.Ha
 	mux.Handle("GET /users/{id}", protected(h.getUser))
 	mux.Handle("PATCH /users/{id}", protected(h.updateUser))
 	mux.Handle("DELETE /users/{id}", protected(h.deleteUser))
+	// Without this catch-all the mux answers unmatched requests itself, in plain text.
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
+		writeMessage(w, http.StatusNotFound, "route not found")
+	})
 
 	return logRequests(logger)(mux)
 }

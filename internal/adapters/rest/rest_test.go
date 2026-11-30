@@ -227,6 +227,9 @@ func TestGetUser(t *testing.T) {
 	if got := decodeBody[APIResponse[userResponse]](t, rec).Data; got != toUserResponse(alice) {
 		t.Errorf("unexpected body: %+v", got)
 	}
+	if bytes.Contains(rec.Body.Bytes(), []byte(alice.PasswordHash)) {
+		t.Errorf("response leaks the password hash: %s", rec.Body.String())
+	}
 }
 
 func TestListUsers(t *testing.T) {
@@ -242,6 +245,9 @@ func TestListUsers(t *testing.T) {
 		got := decodeBody[APIResponse[userListResponse]](t, rec).Data
 		if got.Page != 1 || got.Limit != 20 || got.Total != 1 || len(got.Users) != 1 || got.Users[0] != toUserResponse(alice) {
 			t.Errorf("unexpected body: %+v", got)
+		}
+		if bytes.Contains(rec.Body.Bytes(), []byte(alice.PasswordHash)) {
+			t.Errorf("response leaks the password hash: %s", rec.Body.String())
 		}
 	})
 
@@ -283,6 +289,36 @@ func TestUpdateUser(t *testing.T) {
 	}
 	if users.gotUpdate.Name == nil || *users.gotUpdate.Name != "Alicia" || users.gotUpdate.Email != nil {
 		t.Errorf("service got update %+v, want only name=Alicia", users.gotUpdate)
+	}
+}
+
+func TestUpdateUserAcceptsOnlyNameAndEmail(t *testing.T) {
+	users := &mockUserService{user: alice}
+	rec := do(newTestRouter(users, &mockAuthService{}), http.MethodPatch, "/users/"+alice.ID, validToken, `{"password":"new-s3cret-pw"}`)
+	assertStatus(t, rec, http.StatusBadRequest)
+	if users.calls != 0 {
+		t.Errorf("service was called for a field that cannot be updated")
+	}
+}
+
+func TestUnmatchedRoutesUseTheEnvelope(t *testing.T) {
+	requests := []struct{ method, target string }{
+		{http.MethodGet, "/"},
+		{http.MethodGet, "/nope"},
+		{http.MethodPut, "/users/" + alice.ID},
+		{http.MethodGet, "/auth/login"},
+	}
+	for _, req := range requests {
+		users := &mockUserService{user: alice}
+		rec := do(newTestRouter(users, &mockAuthService{}), req.method, req.target, validToken, "")
+		assertStatus(t, rec, http.StatusNotFound)
+		got := decodeBody[APIResponse[any]](t, rec)
+		if got.Status != http.StatusNotFound || got.Message != "route not found" || got.Data != nil {
+			t.Errorf("%s %s: got %+v, want status 404 and message %q", req.method, req.target, got, "route not found")
+		}
+		if users.calls != 0 {
+			t.Errorf("%s %s: service was called for an unmatched route", req.method, req.target)
+		}
 	}
 }
 

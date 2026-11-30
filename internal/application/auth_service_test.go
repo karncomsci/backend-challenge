@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/karncomsci/backend-challenge/internal/domain"
@@ -52,6 +53,22 @@ func TestAuthService_Authenticate(t *testing.T) {
 		}
 		if hasher.calls != 1 {
 			t.Errorf("got %d hashing calls, want 1", hasher.calls)
+		}
+	})
+
+	t.Run("rejects an over-long password without hashing, whether or not the email exists", func(t *testing.T) {
+		// bcrypt refuses passwords over 72 bytes immediately, so hashing one for
+		// an unknown email would not take the time a real comparison takes.
+		tooLong := strings.Repeat("a", domain.MaxPasswordBytes+1)
+		for _, email := range []string{"alice@example.com", "nobody@example.com"} {
+			hasher := &countingHasher{}
+			timed := NewAuthService(repo, hasher, mockTokenProvider{})
+			if _, err := timed.Authenticate(ctx, email, tooLong); !errors.Is(err, domain.ErrInvalidCredentials) {
+				t.Errorf("%s: got error %v, want ErrInvalidCredentials", email, err)
+			}
+			if hasher.calls != 0 {
+				t.Errorf("%s: got %d hashing calls, want 0", email, hasher.calls)
+			}
 		}
 	})
 

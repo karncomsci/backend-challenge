@@ -12,10 +12,11 @@ import (
 const (
 	maxNameLength     = 100
 	minPasswordLength = 8
-	// bcrypt ignores everything past 72 bytes, so longer passwords are rejected
-	// rather than silently truncated.
-	maxPasswordBytes = 72
 )
+
+// MaxPasswordBytes is the longest password accepted. bcrypt ignores everything
+// past 72 bytes, so longer passwords are rejected rather than silently truncated.
+const MaxPasswordBytes = 72
 
 // User is a person known to the system, identified by a unique email address.
 type User struct {
@@ -80,7 +81,7 @@ func ValidatePassword(password string) error {
 	if utf8.RuneCountInString(password) < minPasswordLength {
 		return &ValidationError{Field: "password", Message: "must be at least 8 characters"}
 	}
-	if len(password) > maxPasswordBytes {
+	if len(password) > MaxPasswordBytes {
 		return &ValidationError{Field: "password", Message: "must be at most 72 bytes"}
 	}
 	return nil

@@ -26,6 +26,12 @@ func (s *AuthService) Authenticate(ctx context.Context, email, password string) 
 	if err != nil {
 		return "", domain.ErrInvalidCredentials
 	}
+	// No User can have a password this long, and bcrypt refuses to hash one, so
+	// hashing it below would return at once for an unknown email only. Answering
+	// here, before the lookup, keeps the response time the same either way.
+	if len(password) > domain.MaxPasswordBytes {
+		return "", domain.ErrInvalidCredentials
+	}
 	user, err := s.repo.FindByEmail(ctx, email)
 	if errors.Is(err, domain.ErrUserNotFound) {
 		// Spend the same password-hashing time as a wrong password would, so the
