@@ -335,6 +335,7 @@ internal/
 proto/                    gRPC service definition
 gen/                      Go code generated from proto/
 docs/                     The original challenge and the lottery design proposal
+manual/                   PDF manuals in English (EN) and Thai (TH)
 ```
 
 [GLOSSARY.md](GLOSSARY.md) defines the terms used in the code and in this document.
@@ -363,3 +364,12 @@ docs/                     The original challenge and the lottery design proposal
 - Offset pagination (`page`/`limit`) slows down on very deep pages. Cursor-based pagination would be the next step for a large collection.
 - There is no rate limiting on login and no token revocation.
 - The gRPC server uses plaintext transport. Production use would add TLS.
+
+## Manuals
+
+For readers who want a fuller walkthrough, there are PDF manuals in English and Thai. They are an extra, not part of the challenge deliverables: this README and [docs/lottery-search-design.md](docs/lottery-search-design.md) remain the reference.
+
+| Manual | English | Thai |
+| --- | --- | --- |
+| User manual: starting the service, a first session step by step, reading responses, Postman, troubleshooting | [manual/EN/user-manual.pdf](manual/EN/user-manual.pdf) | [manual/TH/user-manual.pdf](manual/TH/user-manual.pdf) |
+| Lottery Search System design | [manual/EN/lottery-search-design.pdf](manual/EN/lottery-search-design.pdf) | [manual/TH/lottery-search-design.pdf](manual/TH/lottery-search-design.pdf) |
